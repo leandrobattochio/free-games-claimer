@@ -23,6 +23,16 @@ function wantsAndroidChrome(siteId) {
   return false;
 }
 
+// REAL_CHROME: the shared desktop profile opens in Google Chrome. It is all or
+// nothing for that profile, since alternating two browsers on one profile
+// would open it in an older one. Other profiles (mobile, Joybuy) are untouched.
+function wantsDesktopChrome(profileDir) {
+  if (!cfg.real_chrome || path.resolve(profileDir) !== path.resolve(cfg.dir.browser)) return false;
+  if (chromeInstalled()) return true;
+  log.warn('REAL_CHROME is on but Google Chrome is not installed in this image (arm64?), using the bundled Chromium.');
+  return false;
+}
+
 // Shared browser-context factory. Every claim script used to repeat the same
 // preamble verbatim — cleanProfileLocks + launchPersistentContext with the same
 // headless/viewport/locale/timezone/SIGINT wiring and the same base Chromium
@@ -70,6 +80,8 @@ export async function launchContext(siteId, {
     contextOptions = Object.fromEntries(Object.entries(contextOptions).filter(([k]) => !PLAYWRIGHT_DEVICE_KEYS.includes(k)));
     contextOptions = { ...contextOptions, channel: 'chrome', viewport: null };
   }
+  const desktopChrome = !androidChrome && wantsDesktopChrome(profileDir);
+  if (desktopChrome) contextOptions = { ...contextOptions, channel: 'chrome' };
   const context = await chromium.launchPersistentContext(profileDir, {
     headless: cfg.headless,
     viewport: { width: cfg.width, height: cfg.height },
@@ -86,6 +98,7 @@ export async function launchContext(siteId, {
     const phone = await attachAndroidChrome(context, profileDir, { locale, maxHeight: cfg.height > 100 ? cfg.height - 40 : undefined });
     log.status('Browser', `Google Chrome ${phone.chrome} as ${phone.model} (Android ${phone.androidVersion})`);
   }
+  if (desktopChrome) log.status('Browser', `Google Chrome ${context.browser()?.version() || ''}`.trim());
   const page = context.pages().length ? context.pages()[0] : await context.newPage(); // should always exist
   if (androidChrome) await androidReady(page);
   return { context, page };

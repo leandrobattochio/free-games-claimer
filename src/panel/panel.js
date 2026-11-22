@@ -7033,6 +7033,9 @@ function paintSettings() {
         fieldRow('advanced.dryrun', 'Dry run — skip actual claiming',     { hint: 'Runs the claim pipeline without actually claiming anything. Useful for testing.' }) +
         fieldRow('advanced.record', 'Record HAR + video for debugging',   { hint: 'Writes per-run .webm + .har to data/record/. Heavier runs.' })
       ) +
+      settingGroup('Browser',
+        fieldRow('advanced.realChrome', 'Use Google Chrome for the shared profile', { hint: 'Opens Epic, Prime, GOG, Steam, FAB, Ubisoft, the watchers and Microsoft Rewards in the Google Chrome bundled with the image instead of the Chrome for Testing build patchright ships, which Cloudflare checks (GOG login) can refuse. They share one profile, so it switches for all of them. Needs the amd64 image. Once the profile has been opened by Google Chrome, keep the setting on: going back opens it in an older browser.' })
+      ) +
       settingGroup('Viewport',
         fieldRow('advanced.width',  'Browser viewport width') +
         fieldRow('advanced.height', 'Browser viewport height')
