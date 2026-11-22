@@ -105,9 +105,11 @@ export async function launchContext(siteId, {
     const { context } = await launchAttachedChrome(profileDir, {
       headless: contextOptions.headless ?? cfg.headless,
       startUrl,
-      // Maximized, as in the runs that passed Turnstile: --window-size equal to
-      // the screen gives a window with no room for its own frame.
-      args: ['--hide-crash-restore-bubble', ...localeArgs(locale), '--start-maximized', ...extraArgs],
+      // Only what the runs that passed GOG's Turnstile used: language, and
+      // maximized (--window-size equal to the screen leaves no room for the
+      // window frame). Not localeArgs()' translate switches: the attached
+      // Chrome has no other --disable-features for theirs to merge with.
+      args: ['--hide-crash-restore-bubble', ...localeArgs(locale).filter(a => /^--(lang|accept-lang)=/.test(a)), '--start-maximized', ...extraArgs],
     });
     if (sigint) handleSIGINT(context);
     windowSized.add(context);

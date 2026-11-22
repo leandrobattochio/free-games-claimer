@@ -45,9 +45,9 @@ export async function launchAttachedChrome(profileDir, { args = [], headless = f
     '--password-store=basic',
     '--use-mock-keychain',
     // Also as patchright launched it: Chrome's sandbox can't start in the
-    // container, and the default /dev/shm is too small for it.
+    // container. No --disable-dev-shm-usage, which the runs that passed GOG's
+    // Turnstile did not have; the compose file sets shm_size instead.
     '--no-sandbox',
-    '--disable-dev-shm-usage',
     ...headless ? ['--headless=new'] : [],
     ...args,
     startUrl,
