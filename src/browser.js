@@ -25,6 +25,18 @@ function wantsAndroidChrome(siteId) {
 
 const windowSized = new WeakSet(); // contexts whose pages keep the window's own size (REAL_CHROME)
 
+// patchright defaults that make Google Chrome differ from a normal install, and
+// that the Remaster (which passes GOG's Turnstile) does not use.
+// --disable-blink-features=AutomationControlled is itself a known bot signal;
+// navigator.webdriver stays false without it because patchright never passes
+// --enable-automation. The other two switch off field trials and the color
+// profile every regular Chrome has.
+const REAL_CHROME_DROPPED_ARGS = [
+  '--disable-blink-features=AutomationControlled',
+  '--disable-field-trial-config',
+  '--force-color-profile=srgb',
+];
+
 /**
  * The fixed cfg.width x cfg.height viewport the claim scripts and the panel
  * set after launch. Skipped for Google Chrome on the shared profile
@@ -96,7 +108,7 @@ export async function launchContext(siteId, {
   // No emulated viewport either: the page takes the window's real size, as in
   // a normal browser. An emulated 1920x1080 page inside a smaller window is a
   // geometry Cloudflare's check (GOG login) looks at.
-  if (desktopChrome) contextOptions = { ...contextOptions, channel: 'chrome', viewport: null };
+  if (desktopChrome) contextOptions = { ...contextOptions, channel: 'chrome', viewport: null, ignoreDefaultArgs: REAL_CHROME_DROPPED_ARGS };
   const context = await chromium.launchPersistentContext(profileDir, {
     headless: cfg.headless,
     viewport: { width: cfg.width, height: cfg.height },
