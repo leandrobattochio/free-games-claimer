@@ -29,9 +29,10 @@ const EXIT_TIMEOUT_MS = 15_000;
  * @param {object} [opts]
  * @param {string[]} [opts.args]  extra Chrome switches.
  * @param {boolean} [opts.headless]
+ * @param {string} [opts.startUrl]  the page Chrome opens on its own (default about:blank).
  * @returns {Promise<{ browser: import('patchright').Browser, context: import('patchright').BrowserContext }>}
  */
-export async function launchAttachedChrome(profileDir, { args = [], headless = false } = {}) {
+export async function launchAttachedChrome(profileDir, { args = [], headless = false, startUrl = 'about:blank' } = {}) {
   ignoreClosedTargetRejections();
   const portFile = path.join(profileDir, PORT_FILE);
   rmSync(portFile, { force: true });
@@ -49,7 +50,7 @@ export async function launchAttachedChrome(profileDir, { args = [], headless = f
     '--disable-dev-shm-usage',
     ...headless ? ['--headless=new'] : [],
     ...args,
-    'about:blank',
+    startUrl,
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
 
   let stderr = '';

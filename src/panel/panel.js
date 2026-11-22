@@ -332,17 +332,21 @@ async function launchSite(siteId) {
 
   console.log(`[${datetime()}] Launching browser for ${site.name}...`);
 
-  const { context, page } = await launchContext(siteId, {
+  const { context, page, opened } = await launchContext(siteId, {
     profileDir: site.browserDir,
     record: false,
     sigint: false, // panel owns the browser lifecycle (activeBrowser / closeBrowser)
     contextOptions: { headless: false, ...(site.contextOptions || {}) },
+    startUrl: site.loginUrl,
   });
 
   context.setDefaultTimeout(0);
 
   if (!site.contextOptions?.viewport) await setDefaultViewport(page);
-  await page.goto(site.loginUrl, { waitUntil: 'domcontentloaded' });
+  // With REAL_CHROME, Google Chrome opened the login page itself. A page that
+  // patchright navigates is what GOG's Cloudflare check refused; the same
+  // login opened by Chrome, or typed in by hand, went through.
+  if (!opened) await page.goto(site.loginUrl, { waitUntil: 'domcontentloaded' });
 
   activeBrowser = { siteId, context, page, openedAt: Date.now() };
   console.log(`[${datetime()}] Browser launched for ${site.name}. User can now log in via VNC.`);

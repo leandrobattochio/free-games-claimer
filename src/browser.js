@@ -72,7 +72,8 @@ function wantsDesktopChrome(profileDir) {
  * @param {string[]} [opts.extraArgs]  extra Chromium args appended after the base set.
  * @param {object} [opts.contextOptions]  extra launchPersistentContext options, merged last (e.g. userAgent, extraHTTPHeaders, device settings). Do not pass `args` here — use extraArgs.
  * @param {boolean} [opts.sigint]  register handleSIGINT(context) so Ctrl-C closes cleanly (default: true).
- * @returns {Promise<{ context: import('patchright').BrowserContext, page: import('patchright').Page }>}
+ * @param {string} [opts.startUrl]  REAL_CHROME only: the page Google Chrome opens on its own at startup. Ignored otherwise.
+ * @returns {Promise<{ context: import('patchright').BrowserContext, page: import('patchright').Page, opened?: boolean }>} `opened` is true when Chrome itself already opened startUrl in `page`.
  */
 export async function launchContext(siteId, {
   profileDir = cfg.dir.browser,
@@ -81,6 +82,7 @@ export async function launchContext(siteId, {
   extraArgs = [],
   contextOptions = {},
   sigint = true,
+  startUrl,
 } = {}) {
   cleanProfileLocks(profileDir);
   // The shared default profile (Epic, Prime, GOG, Steam, …) must keep session
@@ -102,6 +104,7 @@ export async function launchContext(siteId, {
     if (record) log.warn('REAL_CHROME: recording is not available for an attached browser, this run is not recorded.');
     const { context } = await launchAttachedChrome(profileDir, {
       headless: contextOptions.headless ?? cfg.headless,
+      startUrl,
       // Maximized, as in the runs that passed Turnstile: --window-size equal to
       // the screen gives a window with no room for its own frame.
       args: ['--hide-crash-restore-bubble', ...localeArgs(locale), '--start-maximized', ...extraArgs],
@@ -110,7 +113,7 @@ export async function launchContext(siteId, {
     windowSized.add(context);
     log.status('Browser', `Google Chrome ${context.browser()?.version() || ''} (attached)`);
     const page = context.pages()[0] || await context.newPage();
-    return { context, page };
+    return { context, page, opened: Boolean(startUrl) };
   }
   const context = await chromium.launchPersistentContext(profileDir, {
     headless: cfg.headless,
