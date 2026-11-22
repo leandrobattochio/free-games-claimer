@@ -8,6 +8,8 @@ import { cfg } from './config.js';
 import { SITES_BY_ID } from './sites.js'; // after config.js — sites.js reads cfg
 import { keepSessionCookies } from './profile-prefs.js';
 import { androidReady, attachAndroidChrome, chromeInstalled } from './android-chrome.js';
+import { launchAttachedChrome } from './attached-chrome.js';
+import { describeConfig } from './app-config.js';
 import path from 'node:path';
 
 // Device options the Android-Chrome path sets through CDP instead. Passing them
@@ -25,18 +27,6 @@ function wantsAndroidChrome(siteId) {
 
 const windowSized = new WeakSet(); // contexts whose pages keep the window's own size (REAL_CHROME)
 
-// patchright defaults that make Google Chrome differ from a normal install, and
-// that the Remaster (which passes GOG's Turnstile) does not use.
-// --disable-blink-features=AutomationControlled is itself a known bot signal;
-// navigator.webdriver stays false without it because patchright never passes
-// --enable-automation. The other two switch off field trials and the color
-// profile every regular Chrome has.
-const REAL_CHROME_DROPPED_ARGS = [
-  '--disable-blink-features=AutomationControlled',
-  '--disable-field-trial-config',
-  '--force-color-profile=srgb',
-];
-
 /**
  * The fixed cfg.width x cfg.height viewport the claim scripts and the panel
  * set after launch. Skipped for Google Chrome on the shared profile
@@ -47,11 +37,15 @@ export async function setDefaultViewport(page) {
   await page.setViewportSize({ width: cfg.width, height: cfg.height });
 }
 
-// REAL_CHROME: the shared desktop profile opens in Google Chrome. It is all or
+// REAL_CHROME: the shared desktop profile opens in Google Chrome, started as a
+// plain process with patchright attached (src/attached-chrome.js). It is all or
 // nothing for that profile, since alternating two browsers on one profile
 // would open it in an older one. Other profiles (mobile, Joybuy) are untouched.
+// Read live, not from cfg: the panel's cfg is a snapshot from its start, and
+// the Settings toggle should apply to its next login or session check.
 function wantsDesktopChrome(profileDir) {
-  if (!cfg.real_chrome || path.resolve(profileDir) !== path.resolve(cfg.dir.browser)) return false;
+  const on = describeConfig().effective?.advanced?.realChrome ?? cfg.real_chrome;
+  if (!on || path.resolve(profileDir) !== path.resolve(cfg.dir.browser)) return false;
   if (chromeInstalled()) return true;
   log.warn('REAL_CHROME is on but Google Chrome is not installed in this image (arm64?), using the bundled Chromium.');
   return false;
@@ -104,11 +98,18 @@ export async function launchContext(siteId, {
     contextOptions = Object.fromEntries(Object.entries(contextOptions).filter(([k]) => !PLAYWRIGHT_DEVICE_KEYS.includes(k)));
     contextOptions = { ...contextOptions, channel: 'chrome', viewport: null };
   }
-  const desktopChrome = !androidChrome && wantsDesktopChrome(profileDir);
-  // No emulated viewport either: the page takes the window's real size, as in
-  // a normal browser. An emulated 1920x1080 page inside a smaller window is a
-  // geometry Cloudflare's check (GOG login) looks at.
-  if (desktopChrome) contextOptions = { ...contextOptions, channel: 'chrome', viewport: null, ignoreDefaultArgs: REAL_CHROME_DROPPED_ARGS };
+  if (!androidChrome && wantsDesktopChrome(profileDir)) {
+    if (record) log.warn('REAL_CHROME: recording is not available for an attached browser, this run is not recorded.');
+    const { context } = await launchAttachedChrome(profileDir, {
+      headless: contextOptions.headless ?? cfg.headless,
+      args: ['--hide-crash-restore-bubble', ...localeArgs(locale), `--window-size=${cfg.width},${cfg.height}`, ...extraArgs],
+    });
+    if (sigint) handleSIGINT(context);
+    windowSized.add(context);
+    log.status('Browser', `Google Chrome ${context.browser()?.version() || ''} (attached)`);
+    const page = context.pages()[0] || await context.newPage();
+    return { context, page };
+  }
   const context = await chromium.launchPersistentContext(profileDir, {
     headless: cfg.headless,
     viewport: { width: cfg.width, height: cfg.height },
@@ -124,10 +125,6 @@ export async function launchContext(siteId, {
   if (androidChrome) {
     const phone = await attachAndroidChrome(context, profileDir, { locale, maxHeight: cfg.height > 100 ? cfg.height - 40 : undefined });
     log.status('Browser', `Google Chrome ${phone.chrome} as ${phone.model} (Android ${phone.androidVersion})`);
-  }
-  if (desktopChrome) {
-    windowSized.add(context);
-    log.status('Browser', `Google Chrome ${context.browser()?.version() || ''}`.trim());
   }
   const page = context.pages().length ? context.pages()[0] : await context.newPage(); // should always exist
   if (androidChrome) await androidReady(page);
