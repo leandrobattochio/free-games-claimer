@@ -32,6 +32,7 @@ const EXIT_TIMEOUT_MS = 15_000;
  * @returns {Promise<{ browser: import('patchright').Browser, context: import('patchright').BrowserContext }>}
  */
 export async function launchAttachedChrome(profileDir, { args = [], headless = false } = {}) {
+  ignoreClosedTargetRejections();
   const portFile = path.join(profileDir, PORT_FILE);
   rmSync(portFile, { force: true });
   const chrome = spawn(CHROME_PATH, [
@@ -87,6 +88,30 @@ export async function launchAttachedChrome(profileDir, { args = [], headless = f
     await stop();
   };
   return { browser, context };
+}
+
+// Attached to a browser that is already running, patchright sets request
+// interception on every target it finds, service workers included. When one
+// closes in the middle (a site's service worker starting and stopping), the
+// send rejects with "Protocol error (Network.setCacheDisabled): ... session
+// closed" inside patchright, nothing awaits it, and Node ends the process: the
+// panel restarted three times in a row on 2026-11-22 once gog.com had
+// registered a service worker. A launchPersistentContext launch never hits
+// this, because it attaches before any target exists. Only that error is
+// ignored; anything else is reported and exits with code 1, as Node does.
+let closedTargetGuard = false;
+function ignoreClosedTargetRejections() {
+  if (closedTargetGuard) return;
+  closedTargetGuard = true;
+  process.on('unhandledRejection', reason => {
+    // patchright's ProtocolError sets no `name`; it carries the CDP method and type.
+    if (reason?.type === 'closed' && typeof reason?.method === 'string') {
+      console.warn(`Ignored ${reason.method || 'a CDP call'} on a browser target that had already closed.`);
+      return;
+    }
+    console.error(reason);
+    process.exit(1);
+  });
 }
 
 async function waitForPort(portFile, chrome) {
