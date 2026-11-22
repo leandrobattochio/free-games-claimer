@@ -102,7 +102,9 @@ export async function launchContext(siteId, {
     if (record) log.warn('REAL_CHROME: recording is not available for an attached browser, this run is not recorded.');
     const { context } = await launchAttachedChrome(profileDir, {
       headless: contextOptions.headless ?? cfg.headless,
-      args: ['--hide-crash-restore-bubble', ...localeArgs(locale), `--window-size=${cfg.width},${cfg.height}`, ...extraArgs],
+      // Maximized, as in the runs that passed Turnstile: --window-size equal to
+      // the screen gives a window with no room for its own frame.
+      args: ['--hide-crash-restore-bubble', ...localeArgs(locale), '--start-maximized', ...extraArgs],
     });
     if (sigint) handleSIGINT(context);
     windowSized.add(context);
