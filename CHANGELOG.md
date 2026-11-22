@@ -4,6 +4,18 @@ Release notes for [Feldorn's Free Games Claimer](README.md). Most recent at the 
 
 ---
 
+## Unreleased
+
+**AliExpress: optional Google Chrome as an Android phone, for accounts the login slider rejects.**
+
+On some accounts the AliExpress login page shows "Please drag the slider to verify" and then "Click to retry (error: AFEDn)", and the slider never appears. The panel login and the daily run both stop there, and an imported cookie only lasts until the session drops. The same accounts get through in P-Adamiec's [Free-Games-Claimer-Remaster](https://github.com/P-Adamiec/Free-Games-Claimer-Remaster), which runs AliExpress in Google Chrome and sets up the phone through Chrome itself.
+
+Turn on **Use Google Chrome as an Android phone** (Settings → Per-service → AliExpress, or `AE_REAL_CHROME=1`) to run AliExpress the same way. It uses Google Chrome instead of patchright's Chromium and sets one Android phone through Chrome's DevTools protocol, so the user agent, the `Sec-CH-UA-*` headers, `navigator.userAgentData`, the screen size and touch support all describe the same device and the Chrome version that is actually running. The Pixel 7 device profile used until now changed the user agent while the client hints still said Linux desktop. This mode injects no fingerprint script. Each profile gets one phone, saved in `.fgc-android-device.json`. The setting applies to the login browser, the session check and the daily run, missions included. Log in again after turning it on.
+
+The amd64 image now ships Google Chrome. Google has no arm64 Linux build, so on arm64 the setting logs a warning and AliExpress runs as before. Off by default.
+
+---
+
 ## What's new in 2.12.46
 
 **Epic: games that aren't sold in your region are skipped, not reported as failed (#200).** GamerPower lists Epic giveaways worldwide, but some of them aren't available everywhere. For those, Epic shows "This content is currently unavailable for your platform or region" instead of the store page, so the run waited a minute for a Get button that never came and logged `CTA button never loaded` as a failure on every run. The run now recognizes that page (in English, German and other store languages) within a few seconds and logs a skip saying `unavailable in your region`. A page that never shows its Get button for any other reason still fails with a screenshot, as in 2.12.44. Thanks @h1nnak for the screenshot that showed what Epic displays.
