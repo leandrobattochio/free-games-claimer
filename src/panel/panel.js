@@ -4,7 +4,7 @@ import { spawn, execFile } from 'node:child_process';
 import { watch, readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { datetime, notify, jsonDb, normalizeTitle, cleanProfileLocks, readDigestBuffer, markDigestFlushed, stripGpTail, dataDir, rootDir, isNetworkErrorMessage, isNotifyDeliveryErrorMessage } from '#src/util.js';
-import { launchContext } from '#src/browser.js';
+import { launchContext, setDefaultViewport } from '#src/browser.js';
 import { epicImportMissingSessionReason } from '#src/epic-session.js';
 import { cfg } from '#src/config.js';
 import { describeConfig, patchConfig, describeEnv, getSchedulerConfig, CONFIG_FILE_PATH, readConfigFile, writeConfigFile, setByPath as cfgSetByPath, deleteByPath as cfgDeleteByPath } from '#src/app-config.js';
@@ -341,7 +341,7 @@ async function launchSite(siteId) {
 
   context.setDefaultTimeout(0);
 
-  if (!site.contextOptions?.viewport) await page.setViewportSize({ width: cfg.width, height: cfg.height });
+  if (!site.contextOptions?.viewport) await setDefaultViewport(page);
   await page.goto(site.loginUrl, { waitUntil: 'domcontentloaded' });
 
   activeBrowser = { siteId, context, page, openedAt: Date.now() };
@@ -1442,7 +1442,7 @@ async function startBatchRedeem() {
     sigint: false,
     contextOptions: { headless: false },
   });
-  try { await page.setViewportSize({ width: cfg.width, height: cfg.height }); } catch {}
+  try { await setDefaultViewport(page); } catch {}
   context.setDefaultTimeout(0); // batch-redeem drives its own timeouts
 
   batchRedeem = {
@@ -1761,7 +1761,7 @@ async function startSteamRedeem() {
     sigint: false,
     contextOptions: { headless: false },
   });
-  try { await page.setViewportSize({ width: cfg.width, height: cfg.height }); } catch {}
+  try { await setDefaultViewport(page); } catch {}
   context.setDefaultTimeout(0);
 
   steamRedeem = {

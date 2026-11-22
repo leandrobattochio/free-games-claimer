@@ -23,6 +23,18 @@ function wantsAndroidChrome(siteId) {
   return false;
 }
 
+const windowSized = new WeakSet(); // contexts whose pages keep the window's own size (REAL_CHROME)
+
+/**
+ * The fixed cfg.width x cfg.height viewport the claim scripts and the panel
+ * set after launch. Skipped for Google Chrome on the shared profile
+ * (REAL_CHROME), where the window owns the size.
+ */
+export async function setDefaultViewport(page) {
+  if (windowSized.has(page.context())) return;
+  await page.setViewportSize({ width: cfg.width, height: cfg.height });
+}
+
 // REAL_CHROME: the shared desktop profile opens in Google Chrome. It is all or
 // nothing for that profile, since alternating two browsers on one profile
 // would open it in an older one. Other profiles (mobile, Joybuy) are untouched.
@@ -81,7 +93,10 @@ export async function launchContext(siteId, {
     contextOptions = { ...contextOptions, channel: 'chrome', viewport: null };
   }
   const desktopChrome = !androidChrome && wantsDesktopChrome(profileDir);
-  if (desktopChrome) contextOptions = { ...contextOptions, channel: 'chrome' };
+  // No emulated viewport either: the page takes the window's real size, as in
+  // a normal browser. An emulated 1920x1080 page inside a smaller window is a
+  // geometry Cloudflare's check (GOG login) looks at.
+  if (desktopChrome) contextOptions = { ...contextOptions, channel: 'chrome', viewport: null };
   const context = await chromium.launchPersistentContext(profileDir, {
     headless: cfg.headless,
     viewport: { width: cfg.width, height: cfg.height },
@@ -98,7 +113,10 @@ export async function launchContext(siteId, {
     const phone = await attachAndroidChrome(context, profileDir, { locale, maxHeight: cfg.height > 100 ? cfg.height - 40 : undefined });
     log.status('Browser', `Google Chrome ${phone.chrome} as ${phone.model} (Android ${phone.androidVersion})`);
   }
-  if (desktopChrome) log.status('Browser', `Google Chrome ${context.browser()?.version() || ''}`.trim());
+  if (desktopChrome) {
+    windowSized.add(context);
+    log.status('Browser', `Google Chrome ${context.browser()?.version() || ''}`.trim());
+  }
   const page = context.pages().length ? context.pages()[0] : await context.newPage(); // should always exist
   if (androidChrome) await androidReady(page);
   return { context, page };
