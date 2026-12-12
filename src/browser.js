@@ -8,7 +8,7 @@ import { cfg } from './config.js';
 import { SITES_BY_ID } from './sites.js'; // after config.js — sites.js reads cfg
 import { keepSessionCookies } from './profile-prefs.js';
 import { androidReady, attachAndroidChrome, chromeInstalled } from './android-chrome.js';
-import { launchAttachedChrome } from './attached-chrome.js';
+import { startChrome, passChallengeDetached } from './attached-chrome.js';
 import { describeConfig } from './app-config.js';
 import path from 'node:path';
 
@@ -73,7 +73,9 @@ function wantsDesktopChrome(profileDir) {
  * @param {object} [opts.contextOptions]  extra launchPersistentContext options, merged last (e.g. userAgent, extraHTTPHeaders, device settings). Do not pass `args` here — use extraArgs.
  * @param {boolean} [opts.sigint]  register handleSIGINT(context) so Ctrl-C closes cleanly (default: true).
  * @param {string} [opts.startUrl]  REAL_CHROME only: the page Google Chrome opens on its own at startup. Ignored otherwise.
- * @returns {Promise<{ context: import('patchright').BrowserContext, page: import('patchright').Page, opened?: boolean }>} `opened` is true when Chrome itself already opened startUrl in `page`.
+ * @param {object} [opts.challenge]  REAL_CHROME only, with startUrl: pass a Cloudflare check on startUrl before patchright attaches (passChallengeDetached options, plus `failMessage` for the error thrown when it doesn't clear).
+ * @param {boolean} [opts.attach]  REAL_CHROME only: false leaves Chrome running with nothing attached and returns `{ detached }`, the handle from startChrome(), instead of a context (default true).
+ * @returns {Promise<{ context: import('patchright').BrowserContext, page: import('patchright').Page, opened?: boolean, detached?: object }>} `opened` is true when Chrome itself already opened startUrl in `page`.
  */
 export async function launchContext(siteId, {
   profileDir = cfg.dir.browser,
@@ -83,6 +85,8 @@ export async function launchContext(siteId, {
   contextOptions = {},
   sigint = true,
   startUrl,
+  challenge,
+  attach = true,
 } = {}) {
   cleanProfileLocks(profileDir);
   // The shared default profile (Epic, Prime, GOG, Steam, …) must keep session
@@ -102,7 +106,7 @@ export async function launchContext(siteId, {
   }
   if (!androidChrome && wantsDesktopChrome(profileDir)) {
     if (record) log.warn('REAL_CHROME: recording is not available for an attached browser, this run is not recorded.');
-    const { context } = await launchAttachedChrome(profileDir, {
+    const chrome = await startChrome(profileDir, {
       headless: contextOptions.headless ?? cfg.headless,
       startUrl,
       // Only what the runs that passed GOG's Turnstile used: language, and
@@ -111,10 +115,22 @@ export async function launchContext(siteId, {
       // Chrome has no other --disable-features for theirs to merge with.
       args: ['--hide-crash-restore-bubble', ...localeArgs(locale).filter(a => /^--(lang|accept-lang)=/.test(a)), '--start-maximized', ...extraArgs],
     });
+    if (challenge && startUrl) {
+      const r = await passChallengeDetached(chrome.port, challenge);
+      if (!r.cleared) {
+        await chrome.stop();
+        throw new Error(challenge.failMessage || `Cloudflare check on ${startUrl} did not clear in ${Math.round(r.waitedMs / 1000)}s`);
+      }
+      if (r.challenged) log.info(`Cloudflare check passed after ${Math.round(r.waitedMs / 1000)}s, with nothing attached to Chrome`);
+    }
+    if (!attach) {
+      log.status('Browser', 'Google Chrome (nothing attached until the login is verified)');
+      return { detached: chrome, opened: Boolean(startUrl) };
+    }
+    const { context, page } = await chrome.attach();
     if (sigint) handleSIGINT(context);
     windowSized.add(context);
     log.status('Browser', `Google Chrome ${context.browser()?.version() || ''} (attached)`);
-    const page = context.pages()[0] || await context.newPage();
     return { context, page, opened: Boolean(startUrl) };
   }
   const context = await chromium.launchPersistentContext(profileDir, {

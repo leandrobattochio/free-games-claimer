@@ -18,6 +18,12 @@ The amd64 image now ships Google Chrome. Google has no arm64 Linux build, so on 
 
 The browser patchright ships is Google Chrome for Testing, and Cloudflare can refuse it: on GOG the login challenge never clears. Turn on **Use Google Chrome for the shared profile** (Settings → Advanced → Browser, or `REAL_CHROME=1`) to open Epic, Prime, GOG, Steam, FAB, Ubisoft, the watchers and Microsoft Rewards in the Google Chrome the image now includes. These services share one browser profile, so the setting switches all of them; AliExpress, Microsoft Rewards (Mobile) and Joybuy keep their own. Existing logins carry over. Once Google Chrome has opened the profile, keep the setting on, since turning it off would open the profile in an older browser. Needs the amd64 image. Off by default.
 
+**Epic with Google Chrome: Cloudflare's "One more step" is passed before patchright attaches.**
+
+With Google Chrome for the shared profile on, Epic put Cloudflare's "One more step" page in front of the store on every run, and clicking "Verify you are human" in noVNC only brought the page back. Attached, patchright intercepts the requests of every page and frame, the challenge's own frame included, and the check never clears that way. The Remaster's nodriver attaches no such interception, and the same check passes there.
+
+Epic now works the same way when that setting is on. The run lets Google Chrome open the store itself and waits, with nothing attached, until the store page is up. If the check is still there after 15 seconds, it asks you to pass it in the browser view and waits for the longer of the captcha wait and the login timeout. The panel's Epic login keeps patchright off the browser until you click **I'm Logged In**, and goes back to that state if the login isn't done yet. The session check gives the store 30 seconds to pass the check by itself and otherwise says to open Login. The check and the login also keep the GPU switches the run uses, so the page doesn't see a software WebGL renderer. A check inside the checkout still happens with patchright attached. Without Google Chrome for the shared profile, nothing changes.
+
 ---
 
 ## What's new in 2.12.46

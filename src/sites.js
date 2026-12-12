@@ -199,6 +199,13 @@ export const SITES = [
     homeUrl: 'https://store.epicgames.com/en-US/free-games',
     get browserDir() { return cfg.dir.browser; },
     contextOptions: null,
+    // REAL_CHROME: Cloudflare's "One more step" in front of the store only
+    // clears with nothing attached to Chrome, so the panel's login keeps
+    // patchright off until "I'm Logged In", and its session check lets Chrome
+    // open homeUrl and pass the check before attaching. The run does the same.
+    cloudflareGate: true,
+    // As the run launches it: a software WebGL renderer is one more bot signal.
+    chromeArgs: ['--ignore-gpu-blocklist', '--enable-unsafe-webgpu'],
     defaultActive: true,
     activeEnv: 'EG_ACTIVE',
     linkedWith: null,
@@ -220,7 +227,9 @@ export const SITES = [
     async checkLogin(page) {
       try {
         const check = async () => {
-          await page.goto('https://store.epicgames.com/en-US/free-games', { waitUntil: 'domcontentloaded', timeout: 20000 });
+          // Chrome may already be on the store, opened by itself (REAL_CHROME):
+          // a second navigation by patchright could bring the check back.
+          if (!page.url().startsWith(this.homeUrl)) await page.goto(this.homeUrl, { waitUntil: 'domcontentloaded', timeout: 20000 });
           await page.waitForTimeout(3000);
           const nav = page.locator('egs-navigation');
           const isLoggedIn = await nav.getAttribute('isloggedin');

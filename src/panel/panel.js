@@ -332,13 +332,23 @@ async function launchSite(siteId) {
 
   console.log(`[${datetime()}] Launching browser for ${site.name}...`);
 
-  const { context, page, opened } = await launchContext(siteId, {
+  const { context, page, opened, detached } = await launchContext(siteId, {
     profileDir: site.browserDir,
     record: false,
     sigint: false, // panel owns the browser lifecycle (activeBrowser / closeBrowser)
     contextOptions: { headless: false, ...(site.contextOptions || {}) },
+    extraArgs: site.chromeArgs || [],
     startUrl: site.loginUrl,
+    // Epic: patchright stays off the Chrome the login happens in, or the
+    // Cloudflare check in front of the store never clears (sites.js).
+    attach: !site.cloudflareGate,
   });
+
+  if (detached) {
+    activeBrowser = { siteId, context: null, page: null, detached, openedAt: Date.now() };
+    console.log(`[${datetime()}] Browser launched for ${site.name}, nothing attached until "I'm Logged In". User can now log in via VNC.`);
+    return { success: true, site: siteId, name: site.name };
+  }
 
   context.setDefaultTimeout(0);
 
@@ -375,12 +385,21 @@ async function verifyAndClose() {
   if (!activeBrowser) {
     return { success: false, error: 'No browser is currently open.' };
   }
-  const { siteId, context, page } = activeBrowser;
+  const { siteId, detached } = activeBrowser;
+  let { context, page } = activeBrowser;
   const site = SITES[siteId];
 
   console.log(`[${datetime()}] Verifying login for ${site.name}...`);
 
-  const result = await site.checkLogin(page);
+  if (detached) ({ context, page } = await detached.attach());
+  let result;
+  try {
+    result = await site.checkLogin(page);
+  } finally {
+    // Not logged in yet: let go again, so the rest of the login (and any
+    // Cloudflare check) happens with nothing attached.
+    if (detached && !result?.loggedIn) await detached.detach();
+  }
 
   if (result.loggedIn) {
     console.log(`[${datetime()}] Login verified for ${site.name} as ${result.user}. Saving session.${result.warning ? ` Warning: ${result.warning}` : ''}`);
@@ -398,7 +417,8 @@ async function closeBrowser() {
   if (!activeBrowser) return;
   console.log(`[${datetime()}] Closing browser for ${SITES[activeBrowser.siteId].name}.`);
   try {
-    await activeBrowser.context.close();
+    if (activeBrowser.detached) await activeBrowser.detached.stop();
+    else await activeBrowser.context.close();
   } catch {}
   activeBrowser = null;
 }
@@ -423,7 +443,13 @@ async function checkSiteStatus(siteId) {
       record: false,
       sigint: false,
       contextOptions: { headless: false, ...(site.contextOptions || {}) },
-      extraArgs: ['--no-sandbox', '--disable-gpu'],
+      extraArgs: site.chromeArgs || ['--no-sandbox', '--disable-gpu'],
+      // Epic (REAL_CHROME): Chrome opens the store itself and gets a short
+      // while to pass Cloudflare's check by itself before patchright attaches.
+      ...(site.cloudflareGate && {
+        startUrl: site.homeUrl,
+        challenge: { quietMs: Infinity, timeoutMs: 30000, failMessage: `Cloudflare check on the ${site.name} store did not pass by itself — open Login and pass it in the browser` },
+      }),
     }));
     const result = await site.checkLogin(page);
     siteStatus[siteId] = {

@@ -220,13 +220,27 @@ const db = await jsonDb('epic-games.json', {});
 if (cfg.time) console.time('startup');
 
 // https://playwright.dev/docs/auth#multi-factor-authentication
-const { context, page } = await launchContext('epic-games', {
+const { context, page, opened } = await launchContext('epic-games', {
   recordPrefix: 'eg',
   // headless:false — SHOW=0 (headless) leads to captcha on the Epic login.
   contextOptions: { headless: false },
   // --ignore-gpu-blocklist: OpenGL/WebGL software-only -> hardware accelerated.
   // --enable-unsafe-webgpu: WebGPU disabled -> hardware accelerated.
   extraArgs: ['--ignore-gpu-blocklist', '--enable-unsafe-webgpu'],
+  // REAL_CHROME: Google Chrome opens the store itself and Cloudflare's
+  // "One more step" in front of it is passed before patchright attaches, as
+  // the Remaster does. Attached, it never clears, solved by hand or not.
+  startUrl: URL_CLAIM,
+  challenge: {
+    quietMs: 15000,
+    timeoutMs: Math.max(cfg.eg_captcha_wait, cfg.login_timeout),
+    failMessage: 'Cloudflare check on the Epic store was not passed in time — no games were claimed',
+    onAsk: async () => {
+      log.warn(`Cloudflare check on the Epic store — pass it in the browser (noVNC) within ${Math.round(Math.max(cfg.eg_captcha_wait, cfg.login_timeout) / 60000)} min`);
+      const panelLink = cfg.public_url ? `${cfg.public_url}/?focus=captcha` : '';
+      await notify(`epic-games: Cloudflare check on the store. Please pass it in the browser.${panelLink ? '<br>' + panelLink : ''}`, { priority: cfg.captcha_notify_priority || 'high', kind: 'action' });
+    },
+  },
 });
 
 // console.log(context.browser().browserType()); // browser is null...
@@ -351,7 +365,7 @@ try {
   ]);
 
   // 'domcontentloaded' faster than default 'load' https://playwright.dev/docs/api/class-page#page-goto
-  await gotoWithRetry(page, URL_CLAIM, EPIC_NAV);
+  if (!opened) await gotoWithRetry(page, URL_CLAIM, EPIC_NAV);
 
   if (cfg.time) console.timeEnd('startup');
   if (cfg.time) console.time('login');
